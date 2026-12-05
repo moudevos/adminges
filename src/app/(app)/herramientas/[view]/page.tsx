@@ -37,10 +37,6 @@ export default async function ToolsViewPage({ params }: { params: Promise<{ view
   const { view } = await params;
   if (!views.has(view)) notFound();
   if (view === "specs") return <ToolsView view={view} />;
-  try {
-    const stock = await loadToolStock();
-    return <ToolsView view={view} stock={stock} />;
-  } catch {
-    return <ToolsView view={view} stockError />;
-  }
+  const stock = await loadToolStock().catch(() => null);
+  return <ToolsView view={view} stock={stock ?? []} stockError={stock === null} />;
 }
