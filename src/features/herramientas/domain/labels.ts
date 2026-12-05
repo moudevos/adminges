@@ -21,7 +21,7 @@ export function categoryGroup(value: string) {
 }
 export function modelFields(description: string) {
   const raw = clean(description);
-  const compact = raw.replace(/\s+/g, "");
+  const compact = raw.replace(/\b\d{1,4}\s*(?:GB|TB)\b/g, " ").replace(/\s+/g, "");
   const z = compact.match(/Z(FLIP|FOLD)(\d+)/);
   const tab = compact.match(/TAB([AS]\d+)(ULTRA|FEPLUS|FE\+|FE|LITE|PLUS|\+)?/);
   const phone = compact.match(/(?:GALAXY)?([AS]\d{2})(ULTRA|FE|PLUS|\+)?/);
