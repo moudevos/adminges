@@ -398,16 +398,17 @@ export async function loadMonthlyQuotaPage(
 ): Promise<MonthlyQuotaPageData> {
   const supabase = await createClient();
   const today = peruDateString();
-  const [cyclesResult, people] = await Promise.all([
+  const [cyclesResult, people, snapshot] = await Promise.all([
     loadCycleRows(supabase),
     loadPeople(supabase),
+    supabase.rpc("current_personal_team_snapshot"),
   ]);
 
-  if (cyclesResult.error || !people.ok) {
+  if (cyclesResult.error || !people.ok || snapshot.error) {
     return {
       schemaReady: false,
       schemaMessage:
-        "Cuota mensual requiere ejecutar sql/015_trade_in_comisiones_metodos_pago.sql.",
+        snapshot.error ? "No tienes acceso al equipo para gestionar cuotas mensuales." : "No se pudieron consultar las cuotas mensuales.",
       today,
       eligiblePeople: [],
       cycles: [],
@@ -425,6 +426,7 @@ export async function loadMonthlyQuotaPage(
           .in("ciclo_id", cycleIds)
       : { data: [], error: null };
 
+  if (participantResult.error) throw new Error("No se pudo consultar la distribución de cuotas.");
   const daysByCycle = new Map<string, number>();
   for (const participant of participantResult.data ?? []) {
     daysByCycle.set(
@@ -445,10 +447,18 @@ export async function loadMonthlyQuotaPage(
     ? await loadCycleDetail(supabase, selectedRow, people.allPeople, today)
     : null;
 
+  const eligibleIds = new Set(((snapshot.data ?? []) as Array<{ persona_id: string; is_active: boolean; puede_vender: boolean }>).filter((person) => person.is_active && person.puede_vender).map((person) => person.persona_id));
+  const eligiblePeople = people.eligible.filter((person) => eligibleIds.has(person.id));
+  const editorPeople = new Map(eligiblePeople.map((person) => [person.id, person]));
+  for (const seller of selectedCycle?.sellers ?? []) {
+    if (!editorPeople.has(seller.id)) {
+      editorPeople.set(seller.id, { id: seller.id, name: seller.name, role: seller.role, employmentState: people.allPeople.find((person) => person.id === seller.id)?.employmentState ?? "activo" });
+    }
+  }
   return {
     schemaReady: true,
     today,
-    eligiblePeople: people.eligible,
+    eligiblePeople: [...editorPeople.values()],
     cycles,
     selectedCycle,
   };

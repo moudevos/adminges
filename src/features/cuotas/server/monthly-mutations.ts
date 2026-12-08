@@ -34,7 +34,12 @@ function friendlyError(message: string) {
       "MONTHLY_TEAM_DAYS_REQUIRED",
       "La suma de días planificados debe ser mayor a cero.",
     ],
-    ["COMMERCIAL_CYCLE_NOT_FOUND", "El ciclo comercial ya no existe."],
+    ["COMMERCIAL_CYCLE_NOT_FOUND", "El ciclo comercial ya no existe o no está disponible."],
+    ["AUTH_REQUIRED", "La sesión expiró. Inicia sesión nuevamente."],
+    ["QUOTA_WRITE_REQUIRED", "No tienes permiso para gestionar cuotas mensuales."],
+    ["PERSONAL_ACCESS_REQUIRED", "No tienes acceso al equipo seleccionado."],
+    ["INVALID_MONTHLY_TEAM_MEMBER", "Revisa los integrantes del equipo."],
+    ["DUPLICATE_MONTHLY_TEAM_MEMBER", "Hay un integrante repetido en el equipo."],
   ];
 
   return (
@@ -88,8 +93,25 @@ export async function saveMonthlyCommercialCycle(input: {
   );
 
   if (error) {
+    console.error("monthly quota save", error.code, error.message);
     return { ok: false, message: friendlyError(error.message) };
   }
 
-  return { ok: true, id: data as string };
+  if (typeof data !== "string" || !data || (input.cycleId && input.cycleId !== data)) {
+    return { ok: false, message: "No se pudo confirmar el guardado de la cuota." };
+  }
+  return { ok: true, id: data };
+}
+
+export async function deleteMonthlyCommercialCycle(cycleId: string): Promise<MonthlyQuotaMutationResult> {
+  const supabase = await createClient();
+  const { data: claims, error: authError } = await supabase.auth.getClaims();
+  if (authError || !claims?.claims?.sub) return { ok: false, message: "La sesión expiró." };
+  const { data, error } = await supabase.rpc("delete_monthly_commercial_cycle", { p_ciclo_id: cycleId });
+  if (error) {
+    console.error("monthly quota delete", error.code, error.message);
+    return { ok: false, message: friendlyError(error.message).replace("guardar", "eliminar") };
+  }
+  if (data !== cycleId) return { ok: false, message: "No se pudo confirmar la eliminación de la cuota." };
+  return { ok: true, id: cycleId };
 }

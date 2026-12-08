@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Swal from "sweetalert2";
 import {
   commercialEndDate,
   distributeMonthlyTargets,
@@ -78,12 +79,16 @@ export function MonthlyCycleForm({
       people.map((person) => [
         person.id,
         selected?.sellers.find((seller) => seller.id === person.id)?.days ??
-          (selected?.commercialDays ?? 28),
+          (selected ? 0 : 28),
       ]),
     ),
   );
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
+  const existingIds = useMemo(() => new Set(selected?.sellers.map((seller) => seller.id) ?? []), [selected]);
+
+  function showError(message: string) {
+    return Swal.fire({ icon: "error", title: "No se pudo guardar", text: message, width: 360, confirmButtonText: "Aceptar" });
+  }
 
   const commercialDays = weeks * 7;
   const endDate = commercialEndDate(startDate, weeks);
@@ -111,9 +116,9 @@ export function MonthlyCycleForm({
     () =>
       people.map((person) => ({
         id: person.id,
-        days: days[person.id] ?? commercialDays,
-      })),
-    [commercialDays, days, people],
+        days: days[person.id] ?? (selected ? 0 : commercialDays),
+      })).filter((person) => !selected || existingIds.has(person.id) || person.days > 0),
+    [commercialDays, days, people, selected, existingIds],
   );
 
   const totalPersonDays = weightedPeople.reduce(
@@ -148,7 +153,7 @@ export function MonthlyCycleForm({
     setDays((current) =>
       Object.fromEntries(
         people.map((person) => {
-          const previous = current[person.id] ?? oldCommercialDays;
+          const previous = current[person.id] ?? (selected ? 0 : oldCommercialDays);
           return [
             person.id,
             previous === oldCommercialDays
@@ -161,23 +166,32 @@ export function MonthlyCycleForm({
   }
 
   async function save() {
+    if (saving) return;
     if (!startDate) {
-      setMessage("Selecciona la fecha de inicio.");
+      await showError("Selecciona la fecha de inicio.");
       return;
     }
 
     if (people.length === 0) {
-      setMessage("No hay personal activo habilitado para vender.");
+      await showError("No hay personal activo habilitado para vender.");
       return;
     }
 
     if (!Number.isInteger(targets.tradeInUnits) || targets.tradeInUnits < 0) {
-      setMessage("Trade-in debe ser una cuota entera de unidades HHP FP.");
+      await showError("Trade-in debe ser una cuota entera de unidades HHP FP.");
       return;
     }
 
+    if ([hhpFp, hhpMass, tabs, acc, scPlus, laminas, arPct, ecoPct, tradeInUnits].some((value) => !Number.isFinite(Number(value)) || Number(value) < 0)) {
+      await showError("Las cuotas deben ser números no negativos.");
+      return;
+    }
+    if (targets.arPct > 100 || targets.ecoPct > 100) {
+      await showError("AR y ECO deben estar entre 0% y 100%.");
+      return;
+    }
     if (totalPersonDays <= 0) {
-      setMessage("La suma de días del equipo debe ser mayor a cero.");
+      await showError("La suma de días del equipo debe ser mayor a cero.");
       return;
     }
 
@@ -189,12 +203,12 @@ export function MonthlyCycleForm({
     );
 
     if (invalid) {
-      setMessage("Revisa los días planificados del equipo.");
+      await showError("Revisa los días planificados del equipo.");
       return;
     }
 
     setSaving(true);
-    setMessage("");
+
 
     try {
       const response = await fetch("/api/cuotas/mensual", {
@@ -220,7 +234,7 @@ export function MonthlyCycleForm({
         }),
       });
 
-      const payload = (await response.json()) as {
+      const payload = (await response.json().catch(() => ({}))) as {
         id?: string;
         message?: string;
       };
@@ -229,11 +243,11 @@ export function MonthlyCycleForm({
         throw new Error(payload.message ?? "No se pudo guardar el ciclo.");
       }
 
-      setMessage("Cuota mensual guardada.");
-      router.push("/cuotas/mensual?ciclo=" + payload.id);
+      await Swal.fire({ icon: "success", title: selected ? "Cuota actualizada" : "Cuota guardada", text: "Los cambios se guardaron correctamente.", width: 360, confirmButtonText: "Aceptar" });
+      router.replace("/cuotas/mensual?ciclo=" + payload.id);
       router.refresh();
     } catch (error) {
-      setMessage(
+      await showError(
         error instanceof Error
           ? error.message
           : "No se pudo guardar la cuota mensual.",
@@ -266,12 +280,6 @@ export function MonthlyCycleForm({
             </button>
           ) : null}
         </div>
-
-        {message ? (
-          <div className="mb-4 rounded-lg bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
-            {message}
-          </div>
-        ) : null}
 
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <label>
@@ -364,7 +372,7 @@ export function MonthlyCycleForm({
               Distribución por días
             </p>
             <p className="mt-1 text-xs text-slate-400">
-              Por defecto cada vendedor recibe {commercialDays} días. Puedes ajustar los días individualmente.
+              {selected ? "Se conservan los integrantes y días del ciclo. Asigna días a un nuevo integrante para incluirlo." : `Por defecto cada vendedor recibe ${commercialDays} días. Puedes ajustar los días individualmente.`}
             </p>
           </div>
           <span className="text-xs tabular-nums text-slate-400">
@@ -389,7 +397,7 @@ export function MonthlyCycleForm({
             </thead>
             <tbody>
               {people.map((person) => {
-                const personDays = days[person.id] ?? commercialDays;
+                const personDays = days[person.id] ?? (selected ? 0 : commercialDays);
                 const allocation = allocations[person.id];
                 const share =
                   totalPersonDays > 0
