@@ -3,9 +3,15 @@ import { loadStockAlerts } from "@/features/inventario/server/stock-alerts";
 export const dynamic = "force-dynamic";
 
 export default async function InventoryAlertsPage() {
-  try {
-    const { from, to, alerts } = await loadStockAlerts();
-    return (
+  const result = await loadStockAlerts().then(
+    (data) => ({ ok: true as const, data }),
+    (error: unknown) => ({ ok: false as const, message: error instanceof Error ? error.message : "No se pudieron cargar las alertas de stock." }),
+  );
+  if (!result.ok) {
+    return <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">{result.message}</section>;
+  }
+  const { from, to, alerts } = result.data;
+  return (
       <div className="space-y-4">
         <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <h1 className="text-lg font-semibold text-slate-900">Alertas de stock</h1>
@@ -45,7 +51,5 @@ export default async function InventoryAlertsPage() {
         </section>
       </div>
     );
-  } catch (error) {
-    return <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">{error instanceof Error ? error.message : "No se pudieron cargar las alertas de stock."}</section>;
-  }
+
 }
