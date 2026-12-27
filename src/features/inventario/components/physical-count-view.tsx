@@ -33,6 +33,7 @@ export function PhysicalCountView({initialHistory,initialError}:{
   const retry = useRef<{key:string;id:string}|null>(null);
   const report = useMemo(() => reconcileCount(session?.baseline ?? [],session?.scans ?? []),[session]);
   const last = session?.scans.filter(s => !s.voidedAt).at(-1);
+  const recentImeis = (session?.scans ?? []).filter(s => !s.voidedAt && s.kind === "imei").slice(-5).reverse();
   const rows = useMemo(() => report.lines.filter(r => {
     if (area !== "all" && r.location !== area) return false;
     if (filter === "missing" && r.counted >= r.expected) return false;
@@ -167,6 +168,23 @@ export function PhysicalCountView({initialHistory,initialError}:{
             </div>}
           </div>
         </section>}
+        <section className={panel}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">Últimos 5 IMEI escaneados</h2>
+            <span className="text-xs text-slate-500">{recentImeis.length} / 5</span>
+          </div>
+          <div className="mt-3 divide-y divide-slate-100" aria-live="polite">
+            {recentImeis.map((s,i)=><div key={s.code} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <div className="min-w-0"><p className="font-medium text-slate-900">{s.name}</p>
+                <p className="break-all font-mono text-xs text-slate-600">{s.code}</p></div>
+              <div className="text-right text-xs text-slate-500">
+                <p>{i===0 ? "Más reciente · " : ""}{LOCATION_LABELS[s.location]}</p>
+                <p>{date(s.at)}{!s.known ? " · No identificado" : ""}</p>
+              </div>
+            </div>)}
+            {!recentImeis.length && <p className="py-3 text-sm text-slate-500">Todavía no hay IMEI escaneados.</p>}
+          </div>
+        </section>
         <section className={panel}>
           <h2 className="text-sm font-semibold text-slate-900">Conciliación por código y ubicación</h2>
           <div className="my-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
