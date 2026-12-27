@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { COUNT_LOCATIONS, LOCATION_LABELS, reconcileCount,
   type CountHeader, type CountSession, type CountLocation, type ScanMode,
 } from "@/features/inventario/domain/physical-count";
@@ -42,9 +42,14 @@ export function PhysicalCountView({initialHistory,initialError}:{
     return [r.code,r.sku,r.name].some(v => v?.toUpperCase().includes(search.trim().toUpperCase()));
   }),[report,area,filter,search]);
   const open = history.find(h => h.status === "open");
+  useEffect(() => {
+    if (session?.status === "open") input.current?.focus();
+  },[session?.id,session?.status]);
   function accept(data:CountSession) {
     setSession(data);
-    setHistory(prev => [data,...prev.filter(h => h.id !== data.id)]);
+    const header:CountHeader = {id:data.id,status:data.status,created_at:data.created_at,closed_at:data.closed_at};
+    setHistory(prev => [header,...prev.filter(h => h.id !== data.id)]
+      .sort((a,b)=>b.created_at.localeCompare(a.created_at)));
   }
   async function run(action:()=>Promise<{data:CountSession|null;error:string|null}>,success:string,clear=false) {
     if (lock.current) return;
@@ -57,7 +62,14 @@ export function PhysicalCountView({initialHistory,initialError}:{
       }
       accept(result.data);
       if (clear) { setCode(""); retry.current=null; }
-      setNotice({text:success,error:false});
+      if (clear) {
+        const scan=result.data.scans.filter(s=>!s.voidedAt).at(-1);
+        const line=scan && reconcileCount(result.data.baseline,result.data.scans).lines.find(r=>
+          r.code===scan.code && r.kind===scan.kind && r.location===scan.location);
+        setNotice({text:!scan?.known ? "Unidad no identificada registrada como incidencia."
+          : line && line.counted>line.expected ? "Unidad registrada. Sobrante en esta ubicación."
+          : success,error:!scan?.known || Boolean(line && line.counted>line.expected)});
+      } else setNotice({text:success,error:false});
     } catch {
       setNotice({text:"Error de conexión. Reintenta antes de continuar.",error:true});
     } finally {
