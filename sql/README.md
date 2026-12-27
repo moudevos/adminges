@@ -240,3 +240,8 @@ exclusivamente gratuitas.
 Comisiones muestra resumen por cobertura, plazo, escala y SKU, así como
 montos y unidades SC+ por vendedor activo. La ponderación SC+ permanece
 en 10% de acuerdo con el cuadro de referencia.
+
+
+## 019 · Conteo físico
+
+Ejecutar `019_conteo_fisico.sql` después de 018, únicamente en el entorno de pruebas antes de autorizar producción. Crea sesiones privadas de conteo, una referencia física congelada al inicio (snapshot más ventas y anulaciones posteriores), registro de escaneos y cierre. No altera productos, stock, ventas ni Kardex. La sesión abarca Stock, Devoluciones y Exhibición de KIO37. El usuario debe contar las tres ubicaciones y evitar movimientos durante el conteo; las diferencias se refieren al corte inicial. El historial pertenece al usuario autenticado. La rama feature/conteo-fisico deshabilita despliegues automáticos de Vercel.
